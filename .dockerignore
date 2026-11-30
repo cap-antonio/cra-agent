@@ -1,0 +1,10 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+# The image never runs the test suite; tests run in the dev venv (make test).
+tests
+.env*

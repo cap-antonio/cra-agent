@@ -1,0 +1,21 @@
+.env
+.env.*
+!.env.example
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Local scan output
+cra-reports/
+bom.json
+*.sarif
+
+.DS_Store
+.idea/
+.vscode/
