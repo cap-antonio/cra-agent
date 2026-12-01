@@ -1,10 +1,12 @@
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from cra_agent import __version__
+from cra_agent.cyclonedx import move_unknown_license_ids_to_names
 from cra_agent.sbom import DEFAULT_EXCLUDES, SbomError, generate_sbom
 from tests.fakes import SYFT_VERSION, FakeSyft, cyclonedx_bom
 
@@ -122,3 +124,55 @@ def test_sbom_with_only_file_entries_counts_as_empty(tmp_path: Path) -> None:
 
     with pytest.raises(SbomError, match="no components"):
         _generate(tmp_path, FakeSyft(bom_in))
+
+
+def test_non_spdx_license_ids_become_names_and_result_is_valid(tmp_path: Path) -> None:
+    bom_in = cyclonedx_bom(components=1)
+    bom_in["components"][0]["licenses"] = [
+        {"license": {"id": "MIT"}},
+        {"license": {"id": "SMAIL-GPL"}},
+    ]
+
+    bom = json.loads(_generate(tmp_path, FakeSyft(bom_in)).read_text())
+
+    assert bom["components"][0]["licenses"] == [
+        {"license": {"id": "MIT"}},
+        {"license": {"name": "SMAIL-GPL"}},
+    ]
+
+
+def test_schema_invalid_sbom_is_rejected_with_the_offending_path(tmp_path: Path) -> None:
+    bom_in = cyclonedx_bom(components=1)
+    bom_in["components"][0]["type"] = "not-a-type"
+
+    with pytest.raises(SbomError, match=r"components/0/type"):
+        _generate(tmp_path, FakeSyft(bom_in))
+
+
+def test_license_ids_are_fixed_in_nested_and_root_components() -> None:
+    bom: dict[str, Any] = {
+        "metadata": {"component": {"licenses": [{"license": {"id": "Custom-Root"}}]}},
+        "components": [
+            {
+                "licenses": [{"expression": "MIT OR Apache-2.0"}],
+                "components": [
+                    {
+                        "licenses": [
+                            {"license": {"id": "GPL-2.0-only"}},
+                            {"license": {"id": "Distro-X"}},
+                        ]
+                    }
+                ],
+            }
+        ],
+    }
+
+    moved = move_unknown_license_ids_to_names(bom)
+
+    assert moved == 2
+    assert bom["metadata"]["component"]["licenses"] == [{"license": {"name": "Custom-Root"}}]
+    assert bom["components"][0]["licenses"] == [{"expression": "MIT OR Apache-2.0"}]  # untouched
+    assert bom["components"][0]["components"][0]["licenses"] == [
+        {"license": {"id": "GPL-2.0-only"}},
+        {"license": {"name": "Distro-X"}},
+    ]

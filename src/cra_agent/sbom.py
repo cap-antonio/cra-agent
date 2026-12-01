@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from cra_agent import __version__
+from cra_agent.cyclonedx import move_unknown_license_ids_to_names, validation_errors
 from cra_agent.tools import ToolError, ToolRunner, last_lines
 from cra_agent.upload import ToolInfo
 
@@ -128,6 +129,11 @@ def generate_sbom(
         )
 
     _enrich(bom, is_directory=target.startswith("dir:"))
+    move_unknown_license_ids_to_names(bom)
+    errors = validation_errors(bom)
+    if errors:
+        listed = "\n".join(f"  - {error}" for error in errors)
+        raise SbomError(f"the SBOM is not valid CycloneDX {SPEC_VERSION}:\n{listed}")
     content = json.dumps(bom, indent=2, ensure_ascii=False).encode("utf-8")
     output.write_bytes(content)
     return SbomResult(

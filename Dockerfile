@@ -35,6 +35,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SEMGREP_ENABLE_VERSION_CHECK=0 \
     DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
 # Runs as root on purpose: GitHub container actions require the default user to access
-# GITHUB_WORKSPACE. See AGENTS.md ("Known deviations").
+# GITHUB_WORKSPACE. See docs/cra-conformity.md ("Known deviations").
 WORKDIR /workspace
 ENTRYPOINT ["cra-agent"]

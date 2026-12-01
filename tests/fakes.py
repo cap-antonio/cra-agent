@@ -15,7 +15,12 @@ def cyclonedx_bom(spec_version: str = "1.6", components: int = 2) -> dict[str, A
             "component": {"type": "file", "name": "app", "version": "1.0.0"},
         },
         "components": [
-            {"type": "library", "name": f"lib{i}", "purl": f"pkg:npm/lib{i}@1.0.{i}"}
+            {
+                "bom-ref": f"lib{i}",
+                "type": "library",
+                "name": f"lib{i}",
+                "purl": f"pkg:npm/lib{i}@1.0.{i}",
+            }
             for i in range(components)
         ],
     }

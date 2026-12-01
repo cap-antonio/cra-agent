@@ -53,7 +53,3 @@ sbom-self: image $(PY) ## SBOM of the agent's own image (we follow the CRA ourse
 		--target docker-archive:image.tar --product-name cra-agent --output-dir . \
 		--release-version "$$($(PY) -c 'import cra_agent; print(cra_agent.__version__)')"
 	$(PY) -c "import pathlib; pathlib.Path('cra-reports/self/image.tar').unlink()"
-
-.PHONY: check-agents
-check-agents: ## Check AGENTS.md links and CLAUDE.md symlinks
-	node scripts/check-agents-links.mjs

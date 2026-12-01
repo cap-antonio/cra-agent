@@ -55,6 +55,9 @@ What to expect:
 - **An empty SBOM is an error.** It almost always means a missing lockfile — Python projects
   with only `pyproject.toml` are the common case. Commit a lockfile or scan the built image.
 - **Packages, not files.** Per-file entries that syft emits for images are removed.
+- **Valid CycloneDX 1.6.** Licence ids that are not SPDX identifiers (common in Debian
+  packages) move to the licence name, and the SBOM is checked against the official schema
+  before it is written.
 - **Secure by default.** The ingest token goes over plain HTTP only to a local address
   (`localhost`, `127.0.0.1`, `host.docker.internal`); anything else needs HTTPS or an
   explicit `--insecure-http`.

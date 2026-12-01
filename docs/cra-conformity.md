@@ -47,3 +47,16 @@ be done before the first public release.
 | 13(8), 13(19) | Support period (at least 5 years) with its end date published | not started — *before first release* |
 | 13(12), 28, 30 | Technical documentation, EU declaration of conformity, CE marking on the website | not started — by 11 December 2027 at the latest |
 | 14 | Report actively exploited vulnerabilities (24 h / 72 h / 14 days) | applies from the first public release |
+
+## Known deviations
+
+Choices that weaken a default on purpose, with the reason. Each one is revisited when the
+reason goes away.
+
+- **The image runs as root.** GitHub container actions need the default user to access
+  `GITHUB_WORKSPACE`. Git's `safe.directory` is set to `*` in the image for the same reason:
+  the mounted workspace belongs to another uid. The agent opens no ports and runs scanners
+  as subprocesses without a shell (Annex I, Part I, point 2(j)).
+- **`action.yml` builds the image on every run** until the first image is published to a
+  registry; then it switches to `docker://<image>:<tag>` with a signed, pinned image (Annex I,
+  Part I, point 2(f)).
