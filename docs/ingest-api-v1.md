@@ -77,7 +77,7 @@ The agent keeps the full report locally and uploads a copy reduced by an allowli
 | Status | Meaning |
 | --- | --- |
 | `201 Created` | Stored |
-| `200 OK` | The same file (same SHA-256) was already stored for this build; nothing changed |
+| `200 OK` | The same file (same SHA-256) was already stored for this build or, with `release_version`, in that release; nothing changed |
 | `401` | Missing or invalid token |
 | `413` | File larger than 50 MiB |
 | `422` | Not a CycloneDX 1.6 / SARIF 2.1.0 document, or invalid metadata |
