@@ -7,7 +7,8 @@ import typer
 
 from cra_agent import __version__
 from cra_agent.ci import BuildContext, detect_build_context
-from cra_agent.sbom import DEFAULT_EXCLUDES, SbomError, generate_sbom
+from cra_agent.output import ReportDir, report_dir
+from cra_agent.sbom import DEFAULT_EXCLUDES, SbomError, SbomResult, generate_sbom
 from cra_agent.tools import ToolError, run_tool
 from cra_agent.upload import IngestClient, IngestError, IngestMetadata
 
@@ -44,7 +45,13 @@ InsecureHttpOption = Annotated[
     ),
 ]
 OutputDirOption = Annotated[
-    Path, typer.Option(envvar="CRA_OUTPUT_DIR", help="Where local reports are written.")
+    Path | None,
+    typer.Option(
+        envvar="CRA_OUTPUT_DIR",
+        help="Keep reports in this directory. Default: cra-reports/ (git-ignored) without an "
+        "upload; with an upload, a temporary directory removed after the run.",
+        show_default=False,
+    ),
 ]
 ReleaseVersionOption = Annotated[
     str | None,
@@ -132,7 +139,7 @@ def sbom(
         ),
     ] = False,
     release_version: ReleaseVersionOption = None,
-    output_dir: OutputDirOption = Path("cra-reports"),
+    output_dir: OutputDirOption = None,
     api_url: ApiUrlOption = None,
     api_token: ApiTokenOption = None,
     insecure_http: InsecureHttpOption = False,
@@ -142,33 +149,44 @@ def sbom(
     context = detect_build_context(os.environ)
     name = product_name or context.repository or Path.cwd().name
     version = _product_version(context, release_version)
-    output = output_dir / "bom.json"
 
-    try:
-        result = generate_sbom(
-            target,
-            output,
-            product_name=name,
-            product_version=version,
-            excludes=[*DEFAULT_EXCLUDES, *(exclude or [])],
-            runner=_tool_runner,
-            allow_empty=allow_empty,
+    with report_dir(output_dir, uploading=upload_url is not None) as reports:
+        try:
+            result = generate_sbom(
+                target,
+                reports.path / "bom.json",
+                product_name=name,
+                product_version=version,
+                excludes=[*DEFAULT_EXCLUDES, *(exclude or [])],
+                runner=_tool_runner,
+                allow_empty=allow_empty,
+            )
+        except (ToolError, SbomError) as exc:
+            raise _fail(str(exc)) from exc
+
+        where = result.path if reports.kept else "temporary file"
+        typer.echo(
+            f"SBOM: {where} — {name} {version or '(no version)'}, "
+            f"{result.component_count} components, CycloneDX 1.6, sha256 {result.sha256[:16]}…"
         )
-    except (ToolError, SbomError) as exc:
-        raise _fail(str(exc)) from exc
+        if upload_url is None:
+            typer.echo("Upload skipped: CRA_API_URL is not set.")
+        else:
+            _upload_sbom(upload_url, api_token or "", context, result, release_version)
+        typer.echo(_kept_note(reports))
 
-    typer.echo(
-        f"SBOM: {result.path} — {name} {version or '(no version)'}, "
-        f"{result.component_count} components, CycloneDX 1.6, sha256 {result.sha256[:16]}…"
-    )
-    if upload_url is None:
-        typer.echo("Upload skipped: CRA_API_URL is not set.")
-        return
 
+def _upload_sbom(
+    upload_url: str,
+    api_token: str,
+    context: BuildContext,
+    result: SbomResult,
+    release_version: str | None,
+) -> None:
     metadata = IngestMetadata.from_context(
         context, agent_version=__version__, tool=result.tool, release_version=release_version
     )
-    client = _ingest_client_factory(upload_url, api_token or "")
+    client = _ingest_client_factory(upload_url, api_token)
     try:
         ingest = client.upload("sbom", result.path, metadata)
     except IngestError as exc:
@@ -177,6 +195,12 @@ def sbom(
         client.close()
     state = "already stored" if ingest.duplicate else "stored"
     typer.echo(f"Uploaded: {state} as artifact {ingest.artifact_id}.")
+
+
+def _kept_note(reports: ReportDir) -> str:
+    if reports.kept:
+        return f"Kept in {reports.path}/: build output, not for version control."
+    return "The local copy was temporary and is removed; pass --output-dir to keep it."
 
 
 @app.command()

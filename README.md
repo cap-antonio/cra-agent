@@ -34,7 +34,30 @@ docker save my-app:1.4.2 -o my-app.tar
 docker run --rm -v "$PWD:/workspace" cra-agent:dev sbom --target docker-archive:my-app.tar
 ```
 
-The SBOM is written to `cra-reports/bom.json` and uploaded only when `CRA_API_URL` is set.
+The SBOM is uploaded only when `CRA_API_URL` is set. It is build output, not source, so the
+agent does not leave it in your repository unless you ask:
+
+| Run | Where `bom.json` goes |
+| --- | --- |
+| With an upload | A temporary directory outside the working tree, removed after the run |
+| Without an upload (a local check) | `cra-reports/`, git-ignored by a `.gitignore` the agent puts there |
+| `--output-dir DIR` | `DIR`. A directory the agent creates gets the same `.gitignore`; an existing one is left as it is |
+
+Do not commit SBOMs: a committed one drifts from the build it describes. To keep it next to
+a CI run, store it as a build artifact:
+
+```yaml
+- uses: cap-antonio/cra-agent@master
+  with:
+    command: sbom
+    api-url: ${{ vars.CRA_API_URL }}
+    api-token: ${{ secrets.CRA_API_TOKEN }}
+    output-dir: cra-reports
+- uses: actions/upload-artifact@v4
+  with:
+    name: sbom
+    path: cra-reports/bom.json
+```
 
 | Option | Environment | Default |
 | --- | --- | --- |
@@ -43,7 +66,7 @@ The SBOM is written to `cra-reports/bom.json` and uploaded only when `CRA_API_UR
 | `--release-version` | `CRA_RELEASE_VERSION` | The tag of a tag build, else the short commit SHA |
 | `--exclude` | `CRA_SBOM_EXCLUDE` | Added to the defaults `**/node_modules/**`, `**/.venv/**`, `**/.git/**` |
 | `--allow-empty` | `CRA_SBOM_ALLOW_EMPTY` | Off |
-| `--output-dir` | `CRA_OUTPUT_DIR` | `cra-reports` |
+| `--output-dir` | `CRA_OUTPUT_DIR` | See above: `cra-reports/` without an upload, a temporary directory with one |
 | `--api-url`, `--api-token` | `CRA_API_URL`, `CRA_API_TOKEN` | Unset — reports stay local |
 | `--insecure-http` | `CRA_INSECURE_HTTP` | Off |
 

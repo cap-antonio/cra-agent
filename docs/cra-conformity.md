@@ -24,7 +24,7 @@ be done before the first public release.
 | 2(j) | Limited attack surface | No listening ports; scanners run as subprocesses without a shell | done |
 | 2(k) | Exploitation mitigation | Pinned scanner versions; minimal base image | partial |
 | 2(l) | Recording relevant activity | The CI log of every run; reports kept locally | done |
-| 2(m) | Removal of data | Reports live only in the output directory on the runner | done |
+| 2(m) | Removal of data | With an upload, reports are written to a temporary directory and removed after the run; kept only without an upload or with an explicit `--output-dir`, git-ignored in a directory the agent creates | done |
 
 ## Annex I, Part II — vulnerability handling
 

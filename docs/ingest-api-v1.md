@@ -18,7 +18,7 @@ Both take `multipart/form-data` with two parts:
 | `metadata` | `application/json` | Build metadata (below) |
 | `file` | `application/json` | The SBOM or SARIF document, at most 50 MiB |
 
-The SBOM is syft's CycloneDX 1.6 output as written to the local `bom.json`, with three
+The SBOM is syft's CycloneDX 1.6 output as the agent writes it to `bom.json`, with three
 changes: per-file entries (`"type": "file"`) are removed, licence identifiers that are not
 on the SPDX list move from `license.id` to `license.name`, and `cra-agent` is added to
 `metadata.tools`. The agent validates the result against the official CycloneDX 1.6 JSON

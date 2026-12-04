@@ -38,6 +38,7 @@ class FakeIngestClient:
         self.token = token
         self.fail = fail
         self.uploads: list[tuple[str, Path, IngestMetadata]] = []
+        self.sent: list[bytes] = []
         self.closed = False
         FakeIngestClient.instances.append(self)
 
@@ -45,6 +46,7 @@ class FakeIngestClient:
         if self.fail:
             raise IngestError("Upload of bom.json failed: HTTP 401")
         self.uploads.append((kind, path, metadata))
+        self.sent.append(path.read_bytes())
         return IngestResult(
             artifact_id="art-1", release_id="rel-1", sha256="0" * 64, duplicate=False
         )
@@ -94,6 +96,7 @@ def test_sbom_without_platform_writes_local_report_only(syft: FakeSyft, tmp_path
     assert result.exit_code == 0, result.output
     assert (tmp_path / "cra-reports" / "bom.json").is_file()
     assert "Upload skipped" in result.output
+    assert "not for version control" in result.output
     assert FakeIngestClient.instances == []
     argv = syft.scan_argv
     assert argv[argv.index("--source-name") + 1] == "cam-fw"
@@ -181,3 +184,80 @@ def test_sbom_extra_excludes_are_added_to_defaults(syft: FakeSyft) -> None:
     assert result.exit_code == 0, result.output
     assert "**/fixtures/**" in syft.scan_argv
     assert "**/node_modules/**" in syft.scan_argv
+
+
+# --- Where reports go: never into the repository unless asked ------------------------------
+
+
+def _ignores_everything(directory: Path) -> bool:
+    return "*" in (directory / ".gitignore").read_text().splitlines()
+
+
+def test_the_default_report_folder_ignores_itself_in_git(syft: FakeSyft, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["sbom"], env=BASE_ENV)
+
+    assert result.exit_code == 0, result.output
+    assert _ignores_everything(tmp_path / "cra-reports")
+
+
+def test_a_report_folder_left_by_an_older_agent_gets_ignored_too(
+    syft: FakeSyft, tmp_path: Path
+) -> None:
+    (tmp_path / "cra-reports").mkdir()
+    (tmp_path / "cra-reports" / "bom.json").write_text("{}")
+
+    result = runner.invoke(app, ["sbom"], env=BASE_ENV)
+
+    assert result.exit_code == 0, result.output
+    assert _ignores_everything(tmp_path / "cra-reports")
+
+
+def test_an_upload_leaves_nothing_in_the_working_tree(syft: FakeSyft, tmp_path: Path) -> None:
+    result = _sbom([], CRA_API_URL="https://cra.example", CRA_API_TOKEN="tok")
+
+    assert result.exit_code == 0, result.output
+    client = FakeIngestClient.instances[0]
+    _, path, _ = client.uploads[0]
+    assert json.loads(client.sent[0])["bomFormat"] == "CycloneDX"
+    assert not path.is_relative_to(tmp_path)
+    assert not path.exists()
+    assert list(tmp_path.iterdir()) == []
+    assert "--output-dir" in result.output
+
+
+def test_a_failed_upload_leaves_nothing_behind(
+    syft: FakeSyft, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        cli,
+        "_ingest_client_factory",
+        lambda url, token: FakeIngestClient(url, token, fail=True),
+    )
+
+    result = _sbom([], CRA_API_URL="https://cra.example", CRA_API_TOKEN="tok")
+
+    assert result.exit_code == FAILURE_EXIT_CODE
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_upload_keeps_the_sbom_where_asked(syft: FakeSyft, tmp_path: Path) -> None:
+    result = _sbom(
+        ["--output-dir", "out/sbom"], CRA_API_URL="https://cra.example", CRA_API_TOKEN="tok"
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out" / "sbom" / "bom.json").is_file()
+    assert _ignores_everything(tmp_path / "out" / "sbom")
+
+
+def test_an_existing_folder_of_the_user_is_not_ignored_for_them(
+    syft: FakeSyft, tmp_path: Path
+) -> None:
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "notes.md").write_text("kept in git")
+
+    result = runner.invoke(app, ["sbom", "--output-dir", "reports"], env=BASE_ENV)
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "reports" / "bom.json").is_file()
+    assert not (tmp_path / "reports" / ".gitignore").exists()
