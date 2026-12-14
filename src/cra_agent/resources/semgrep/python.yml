@@ -1,0 +1,91 @@
+# cra-agent rules, Apache-2.0. Each maps to an essential requirement of CRA Annex I Part I(2).
+rules:
+  - id: cra.python.subprocess-shell
+    languages: [python]
+    severity: ERROR
+    message: Command run through a shell; untrusted input becomes OS command injection
+    metadata: {cwe: ["CWE-78"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: '^(run|call|check_call|check_output|Popen)$'
+  - id: cra.python.os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system or os.popen with a computed command; use subprocess with a list of arguments
+    metadata: {cwe: ["CWE-78"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+  - id: cra.python.eval
+    languages: [python]
+    severity: ERROR
+    message: eval or exec of a computed string runs arbitrary code
+    metadata: {cwe: ["CWE-95"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+  - id: cra.python.unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Deserializing untrusted data with pickle, marshal or yaml.load can run code
+    metadata: {cwe: ["CWE-502"], annex-i: "I(2)(j)", precision: high}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: marshal.loads(...)
+      - pattern: yaml.unsafe_load(...)
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+  - id: cra.python.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use; use SHA-256 or better
+    metadata: {cwe: ["CWE-327"], annex-i: "I(2)(e)", precision: medium}
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+          - pattern: hashlib.new("md5", ...)
+          - pattern: hashlib.new("sha1", ...)
+      - pattern-not: hashlib.$F(..., usedforsecurity=False, ...)
+  - id: cra.python.tls-verify-disabled
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate verification is switched off
+    metadata: {cwe: ["CWE-295"], annex-i: "I(2)(d)", precision: high}
+    pattern-either:
+      - pattern: requests.$METHOD(..., verify=False, ...)
+      - pattern: httpx.$METHOD(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+  - id: cra.python.sql-string
+    languages: [python]
+    severity: ERROR
+    message: SQL built from strings; pass the values as query parameters
+    metadata: {cwe: ["CWE-89"], annex-i: "I(2)(j)", precision: medium}
+    pattern-either:
+      - pattern: $CUR.execute(f"...", ...)
+      - pattern: $CUR.execute("..." % $X, ...)
+      - pattern: $CUR.execute("...".format(...), ...)
+      - pattern: $CUR.execute("..." + $X, ...)
+  - id: cra.python.debug-server
+    languages: [python]
+    severity: WARNING
+    message: A web server started in debug mode exposes a debugger; not a secure default
+    metadata: {cwe: ["CWE-489"], annex-i: "I(2)(b)", precision: high}
+    pattern: $APP.run(..., debug=True, ...)
+  - id: cra.python.insecure-tempfile
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp is racy; use mkstemp or NamedTemporaryFile
+    metadata: {cwe: ["CWE-377"], annex-i: "I(2)(f)", precision: high}
+    pattern: tempfile.mktemp(...)

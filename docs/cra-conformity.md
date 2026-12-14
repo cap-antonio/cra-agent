@@ -19,7 +19,7 @@ be done before the first public release.
 | 2(d) | Protection from unauthorised access | Token read from the environment, never logged or written to reports | done |
 | 2(e) | Confidentiality | HTTPS to the platform; source code never sent ([ingest contract](ingest-api-v1.md)) | done |
 | 2(f) | Integrity | Signed release images (cosign) | not started — *before first release* |
-| 2(g) | Data minimisation | Only build metadata, SBOM and allowlist-sanitized SARIF are uploaded | done (SBOM), partial (SARIF sanitizer ready, `sast` pending) |
+| 2(g) | Data minimisation | Only build metadata, SBOM and allowlist-sanitized SARIF are uploaded | done |
 | 2(h)–(i) | Availability, no harm to other services | Bounded retries with back-off; `dast` uses non-destructive templates only | partial |
 | 2(j) | Limited attack surface | No listening ports; scanners run as subprocesses without a shell | done |
 | 2(k) | Exploitation mitigation | Pinned scanner versions; minimal base image | partial |
@@ -32,7 +32,7 @@ be done before the first public release.
 | --- | --- | --- | --- |
 | 1 | SBOM | `make sbom-self` produces the CycloneDX 1.6 SBOM of the agent image | partial — not yet published with releases |
 | 2 | Remediate without delay | Dependency and image scans on every release | not started |
-| 3 | Regular security testing | `make check` (lint, types, tests); `cra-agent sast` on this repository once available | partial |
+| 3 | Regular security testing | `make check` (lint, types, tests); `make rules-test`; `cra-agent sast` runs on this repository (`make sast-self`) | partial — not automated, no CI |
 | 4 | Public disclosure of fixed vulnerabilities | Security advisories in this repository | not started — *before first release* |
 | 5 | Coordinated vulnerability disclosure policy | `SECURITY.md` | not started — *before first release* |
 | 6 | Contact for reporting vulnerabilities | `SECURITY.md` and `security.txt` | not started — *before first release* |

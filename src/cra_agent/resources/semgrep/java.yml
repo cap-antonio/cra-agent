@@ -1,0 +1,48 @@
+# cra-agent rules, Apache-2.0. Each maps to an essential requirement of CRA Annex I Part I(2).
+rules:
+  - id: cra.java.weak-hash
+    languages: [java]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use; use SHA-256 or better
+    metadata: {cwe: ["CWE-327"], annex-i: "I(2)(e)", precision: medium}
+    patterns:
+      - pattern: MessageDigest.getInstance("$ALG", ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: '(?i)^(md5|sha1|sha-1)$'
+  - id: cra.java.weak-cipher
+    languages: [java]
+    severity: ERROR
+    message: DES, RC4 or ECB mode does not protect confidentiality; use AES-GCM
+    metadata: {cwe: ["CWE-327"], annex-i: "I(2)(e)", precision: high}
+    patterns:
+      - pattern: Cipher.getInstance("$ALG", ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: '(?i)^((des|desede|rc4|arcfour|blowfish)(/.*)?|.*/ecb/.*|aes)$'
+  - id: cra.java.runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: Command built from a computed string; use ProcessBuilder with a list of arguments
+    metadata: {cwe: ["CWE-78"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern: Runtime.getRuntime().exec($CMD, ...)
+      - pattern-not: Runtime.getRuntime().exec("...", ...)
+  - id: cra.java.sql-concat
+    languages: [java]
+    severity: ERROR
+    message: SQL built by concatenation; use a PreparedStatement with parameters
+    metadata: {cwe: ["CWE-89"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern-either:
+          - pattern: $STMT.$METHOD("..." + $X, ...)
+          - pattern: $STMT.$METHOD("..." + $X + $Y, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^(execute|executeQuery|executeUpdate|addBatch|prepareStatement)$'
+  - id: cra.java.object-deserialization
+    languages: [java]
+    severity: ERROR
+    message: Java deserialization of untrusted data can run code; use a safe format
+    metadata: {cwe: ["CWE-502"], annex-i: "I(2)(j)", precision: medium}
+    pattern: (ObjectInputStream $IN).readObject()

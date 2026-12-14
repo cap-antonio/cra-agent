@@ -1,0 +1,44 @@
+# cra-agent rules, Apache-2.0. Each maps to an essential requirement of CRA Annex I Part I(2).
+rules:
+  - id: cra.go.tls-insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: TLS certificate verification is switched off
+    metadata: {cwe: ["CWE-295"], annex-i: "I(2)(d)", precision: high}
+    pattern-either:
+      - pattern: "tls.Config{..., InsecureSkipVerify: true, ...}"
+      - pattern: $CFG.InsecureSkipVerify = true
+  - id: cra.go.weak-hash
+    languages: [go]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use; use SHA-256 or better
+    metadata: {cwe: ["CWE-327"], annex-i: "I(2)(e)", precision: medium}
+    pattern-either:
+      - pattern: md5.New()
+      - pattern: md5.Sum(...)
+      - pattern: sha1.New()
+      - pattern: sha1.Sum(...)
+  - id: cra.go.shell-command
+    languages: [go]
+    severity: ERROR
+    message: Command run through a shell with a computed string; pass the arguments to exec.Command
+    metadata: {cwe: ["CWE-78"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern-either:
+          - pattern: exec.Command("$SH", "-c", $X)
+          - pattern: exec.CommandContext($CTX, "$SH", "-c", $X)
+      - metavariable-regex:
+          metavariable: $SH
+          regex: '^(/bin/)?(sh|bash|zsh)$'
+      - pattern-not: exec.Command("$SH", "-c", "...")
+      - pattern-not: exec.CommandContext($CTX, "$SH", "-c", "...")
+  - id: cra.go.sql-sprintf
+    languages: [go]
+    severity: ERROR
+    message: SQL built with fmt.Sprintf; pass the values as query arguments
+    metadata: {cwe: ["CWE-89"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern: $DB.$METHOD(fmt.Sprintf(...), ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^(Query|QueryRow|Exec|QueryContext|QueryRowContext|ExecContext)$'

@@ -1,4 +1,6 @@
 import os
+import time
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -8,9 +10,22 @@ import typer
 from cra_agent import __version__
 from cra_agent.ci import BuildContext, detect_build_context
 from cra_agent.output import ReportDir, report_dir
+from cra_agent.sast import (
+    DEFAULT_EXCLUDES as SAST_EXCLUDES,
+)
+from cra_agent.sast import (
+    SastError,
+    SastReport,
+    resolve_commit,
+    scan_code,
+    scan_secrets,
+)
 from cra_agent.sbom import DEFAULT_EXCLUDES, SbomError, SbomResult, generate_sbom
+from cra_agent.suppressions import DEFAULT_PATH as SUPPRESSIONS_PATH
+from cra_agent.suppressions import SuppressionError
+from cra_agent.suppressions import load as load_suppressions
 from cra_agent.tools import ToolError, run_tool
-from cra_agent.upload import IngestClient, IngestError, IngestMetadata
+from cra_agent.upload import GateResult, IngestClient, IngestError, IngestMetadata
 
 app = typer.Typer(
     name="cra-agent",
@@ -28,6 +43,19 @@ _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 # Seams for tests.
 _tool_runner = run_tool
 _ingest_client_factory = IngestClient
+_sleep = time.sleep
+_clock = time.monotonic
+
+GATE_POLL_SECONDS = 10
+
+
+class FailOn(StrEnum):
+    """The threshold the agent applies to the gate's blocking list (docs/ingest-api-v1.md)."""
+
+    KEV = "kev"
+    CRITICAL = "critical"
+    HIGH = "high"
+
 
 ApiUrlOption = Annotated[
     str | None,
@@ -143,9 +171,27 @@ def sbom(
     api_url: ApiUrlOption = None,
     api_token: ApiTokenOption = None,
     insecure_http: InsecureHttpOption = False,
+    fail_on: Annotated[
+        FailOn | None,
+        typer.Option(
+            envvar="CRA_FAIL_ON",
+            help="After the upload, wait for the platform's release gate and fail the build if "
+            "it blocks: kev (known exploited only), critical, or high (any blocking finding). "
+            "Off by default.",
+            case_sensitive=False,
+        ),
+    ] = None,
+    gate_timeout: Annotated[
+        int,
+        typer.Option(
+            envvar="CRA_GATE_TIMEOUT", min=10, help="Seconds to wait for the gate with --fail-on."
+        ),
+    ] = 900,
 ) -> None:
     """Generate a CycloneDX 1.6 SBOM, keep it locally and upload it if a platform is set."""
     upload_url = _upload_target(api_url, api_token, insecure_http)
+    if fail_on is not None and upload_url is None:
+        raise _fail("--fail-on needs the platform: set CRA_API_URL and CRA_API_TOKEN")
     context = detect_build_context(os.environ)
     name = product_name or context.repository or Path.cwd().name
     version = _product_version(context, release_version)
@@ -172,7 +218,11 @@ def sbom(
         if upload_url is None:
             typer.echo("Upload skipped: CRA_API_URL is not set.")
         else:
-            _upload_sbom(upload_url, api_token or "", context, result, release_version)
+            artifact_id = _upload_sbom(
+                upload_url, api_token or "", context, result, release_version
+            )
+            if fail_on is not None:
+                _check_gate(upload_url, api_token or "", artifact_id, fail_on, gate_timeout)
         typer.echo(_kept_note(reports))
 
 
@@ -182,7 +232,7 @@ def _upload_sbom(
     context: BuildContext,
     result: SbomResult,
     release_version: str | None,
-) -> None:
+) -> str:
     metadata = IngestMetadata.from_context(
         context, agent_version=__version__, tool=result.tool, release_version=release_version
     )
@@ -195,6 +245,57 @@ def _upload_sbom(
         client.close()
     state = "already stored" if ingest.duplicate else "stored"
     typer.echo(f"Uploaded: {state} as artifact {ingest.artifact_id}.")
+    return ingest.artifact_id
+
+
+def _fails(gate: GateResult, fail_on: FailOn) -> list[str]:
+    """The blocking findings that cross the threshold, described for the build log."""
+    crossing = [
+        b
+        for b in gate.blocking
+        if fail_on is FailOn.HIGH
+        or b.exploited
+        or (fail_on is FailOn.CRITICAL and b.severity == "critical")
+    ]
+    return [
+        f"{b.vulnerability_id} in {b.component} ({b.severity}"
+        f"{', known exploited' if b.exploited else ''})"
+        for b in crossing
+    ]
+
+
+def _check_gate(
+    upload_url: str, api_token: str, artifact_id: str, fail_on: FailOn, timeout: int
+) -> None:
+    """Wait while the platform scans the SBOM, then fail the build if the gate blocks at the
+    threshold. A VEX decision of not_affected or fixed on the platform clears a finding."""
+    client = _ingest_client_factory(upload_url, api_token)
+    deadline = _clock() + timeout
+    try:
+        while True:
+            try:
+                gate = client.gate(artifact_id)
+            except IngestError as exc:
+                raise _fail(str(exc)) from exc
+            if gate.status != "pending":
+                break
+            if _clock() >= deadline:
+                raise _fail(f"the release gate was still pending after {timeout} s")
+            typer.echo("Release gate: waiting for the vulnerability scan…")
+            _sleep(GATE_POLL_SECONDS)
+    finally:
+        client.close()
+    failing = _fails(gate, fail_on)
+    if not failing:
+        typer.echo(f"Release gate: {gate.status}; nothing blocks at --fail-on {fail_on.value}.")
+        return
+    for line in failing:
+        typer.echo(f"  blocks: {line}", err=True)
+    raise _fail(
+        f"the release gate blocks at --fail-on {fail_on.value}: {len(failing)} "
+        f"{'finding' if len(failing) == 1 else 'findings'}. Fix them, or decide them as "
+        "not affected or fixed on the platform."
+    )
 
 
 def _kept_note(reports: ReportDir) -> str:
@@ -204,9 +305,113 @@ def _kept_note(reports: ReportDir) -> str:
 
 
 @app.command()
-def sast() -> None:
+def sast(
+    target: Annotated[
+        Path, typer.Option(envvar="CRA_SAST_TARGET", help="Source directory to scan.")
+    ] = Path("."),
+    semgrep_config: Annotated[
+        list[str] | None,
+        typer.Option(
+            envvar="CRA_SEMGREP_CONFIG",
+            help="Your own semgrep rules, a local file or directory (repeatable); the agent's "
+            "rules always run.",
+        ),
+    ] = None,
+    exclude: Annotated[
+        list[str] | None,
+        typer.Option(envvar="CRA_SAST_EXCLUDE", help="Extra path to skip in code analysis."),
+    ] = None,
+    baseline_ref: Annotated[
+        str | None,
+        typer.Option(
+            envvar="CRA_BASELINE_REF",
+            help="Report only what changed since this ref, such as origin/main.",
+        ),
+    ] = None,
+    suppressions: Annotated[
+        Path | None,
+        typer.Option(
+            envvar="CRA_SUPPRESSIONS",
+            help="Suppressions with a justification (default: TARGET/.cra-agent/suppressions.yml).",
+            show_default=False,
+        ),
+    ] = None,
+    release_version: ReleaseVersionOption = None,
+    output_dir: OutputDirOption = None,
+    api_url: ApiUrlOption = None,
+    api_token: ApiTokenOption = None,
+    insecure_http: InsecureHttpOption = False,
+) -> None:
     """Scan for secrets (gitleaks) and code issues (semgrep); upload sanitized SARIF."""
-    _not_implemented("sast")
+    upload_url = _upload_target(api_url, api_token, insecure_http)
+    context = detect_build_context(os.environ)
+    try:
+        accepted = load_suppressions(suppressions or target / SUPPRESSIONS_PATH)
+    except SuppressionError as exc:
+        raise _fail(str(exc)) from exc
+    with report_dir(output_dir, uploading=upload_url is not None) as reports:
+        try:
+            baseline = resolve_commit(_tool_runner, target, baseline_ref) if baseline_ref else None
+            found = [
+                scan_secrets(
+                    target,
+                    reports.path,
+                    runner=_tool_runner,
+                    suppressions=accepted,
+                    baseline_ref=baseline,
+                ),
+                scan_code(
+                    target,
+                    reports.path,
+                    runner=_tool_runner,
+                    suppressions=accepted,
+                    configs=semgrep_config or [],
+                    excludes=[*SAST_EXCLUDES, *(exclude or [])],
+                    baseline_commit=baseline,
+                ),
+            ]
+        except (ToolError, SastError) as exc:
+            raise _fail(str(exc)) from exc
+        for report in found:
+            where = report.path if reports.kept else "temporary file"
+            typer.echo(
+                f"{report.tool.name} {report.tool.version} ({report.kind}): {report.results} "
+                f"results, {report.suppressed} suppressed with a reason — {where}"
+            )
+        if not reports.kept:
+            for report in found:  # the full reports hold code and secrets; never uploaded
+                report.raw_path.unlink(missing_ok=True)
+        if upload_url is None:
+            typer.echo("Upload skipped: CRA_API_URL is not set.")
+        else:
+            _upload_reports(upload_url, api_token or "", context, found, release_version)
+        typer.echo(_kept_note(reports))
+
+
+def _upload_reports(
+    upload_url: str,
+    api_token: str,
+    context: BuildContext,
+    reports: list[SastReport],
+    release_version: str | None,
+) -> None:
+    client = _ingest_client_factory(upload_url, api_token)
+    try:
+        for report in reports:
+            metadata = IngestMetadata.from_context(
+                context,
+                agent_version=__version__,
+                tool=report.tool,
+                release_version=release_version,
+                scan_kind=report.kind,
+            )
+            ingest = client.upload("sarif", report.path, metadata)
+            state = "already stored" if ingest.duplicate else "stored"
+            typer.echo(f"Uploaded {report.tool.name}: {state} as artifact {ingest.artifact_id}.")
+    except IngestError as exc:
+        raise _fail(str(exc)) from exc
+    finally:
+        client.close()
 
 
 @app.command()

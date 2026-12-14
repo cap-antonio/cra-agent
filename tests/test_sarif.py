@@ -140,3 +140,60 @@ def test_tool_identity_and_rules_are_kept() -> None:
     assert driver["name"] == "semgrep"
     assert driver["version"] == "1.187.0"
     assert driver["rules"][0]["id"] == "python.sqli"
+
+
+def test_rules_keep_only_identity_descriptions_and_classification() -> None:
+    log = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "semgrep",
+                        "rules": [
+                            {
+                                "id": "r1",
+                                "name": "r1",
+                                "shortDescription": {"text": "x" * 5000, "markdown": CODE},
+                                "help": {"text": CODE, "markdown": CODE},
+                                "defaultConfiguration": {"level": "error", "rank": 5},
+                                "properties": {"tags": ["CWE-89"], "precision": "high", "x": CODE},
+                            }
+                        ],
+                    }
+                },
+                "automationDetails": {"id": "ci/1", "description": {"text": CODE}},
+                "results": [],
+            }
+        ],
+    }
+    rule = sanitize_sarif(log)["runs"][0]["tool"]["driver"]["rules"][0]
+    assert rule == {
+        "id": "r1",
+        "name": "r1",
+        "shortDescription": {"text": "x" * 2000},
+        "defaultConfiguration": {"level": "error"},
+        "properties": {"tags": ["CWE-89"], "precision": "high"},
+    }
+    assert sanitize_sarif(log)["runs"][0]["automationDetails"] == {"id": "ci/1"}
+
+
+def test_text_in_fingerprints_and_reasonless_suppressions_are_dropped() -> None:
+    log = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "semgrep"}},
+                "results": [
+                    {
+                        "ruleId": "r1",
+                        "message": {"text": "m"},
+                        "fingerprints": {"matchBasedId/v1": "requires login", "h/v1": "ab12"},
+                        "suppressions": [{"kind": "inSource"}],
+                    }
+                ],
+            }
+        ],
+    }
+    result = sanitize_sarif(log)["runs"][0]["results"][0]
+    assert result["fingerprints"] == {"h/v1": "ab12"} and "suppressions" not in result

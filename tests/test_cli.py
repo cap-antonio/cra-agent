@@ -83,7 +83,7 @@ def test_context_prints_detected_metadata() -> None:
     assert json.loads(result.output)["ci_provider"] == "gitlab"
 
 
-@pytest.mark.parametrize("command", ["sast", "dast"])
+@pytest.mark.parametrize("command", ["dast"])
 def test_unimplemented_commands_fail_loudly(command: str) -> None:
     result = runner.invoke(app, [command])
 

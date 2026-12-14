@@ -1,0 +1,75 @@
+# cra-agent rules, Apache-2.0. Each maps to an essential requirement of CRA Annex I Part I(2).
+rules:
+  - id: cra.javascript.eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval or new Function of a computed string runs arbitrary code
+    metadata: {cwe: ["CWE-95"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(..., $X)
+      - pattern-not: eval("...")
+      - pattern-not: new Function(..., "...")
+  - id: cra.javascript.child-process-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Command run through a shell; use execFile or spawn with a list of arguments
+    metadata: {cwe: ["CWE-78"], annex-i: "I(2)(j)", precision: high}
+    patterns:
+      - pattern-either:
+          - pattern: require("child_process").$EXEC($CMD, ...)
+          - patterns:
+              - pattern-inside: |
+                  const $CP = require("child_process");
+                  ...
+              - pattern: $CP.$EXEC($CMD, ...)
+          - patterns:
+              - pattern-inside: |
+                  import $CP from "child_process";
+                  ...
+              - pattern: $CP.$EXEC($CMD, ...)
+          - patterns:
+              - pattern-inside: |
+                  import { ..., $EXEC, ... } from "child_process";
+                  ...
+              - pattern: $EXEC($CMD, ...)
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: '^(exec|execSync)$'
+      - metavariable-pattern:
+          metavariable: $CMD
+          patterns:
+            - pattern-not: |
+                "..."
+  - id: cra.javascript.tls-verify-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate verification is switched off
+    metadata: {cwe: ["CWE-295"], annex-i: "I(2)(d)", precision: high}
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: cra.javascript.weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use; use SHA-256 or better
+    metadata: {cwe: ["CWE-327"], annex-i: "I(2)(e)", precision: medium}
+    patterns:
+      - pattern: $CRYPTO.createHash("$ALG")
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: '(?i)^(md5|sha1|sha-1)$'
+  - id: cra.javascript.inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: HTML built from a computed value is cross-site scripting; use textContent
+    metadata: {cwe: ["CWE-79"], annex-i: "I(2)(j)", precision: medium}
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: document.write($X)
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.outerHTML = "..."
+      - pattern-not: document.write("...")

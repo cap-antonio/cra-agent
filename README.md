@@ -8,8 +8,8 @@ and can send them to a CRA compliance platform.
 SARIF are uploaded. The exact payload is documented in
 [docs/ingest-api-v1.md](docs/ingest-api-v1.md).
 
-> Status: early development. `context` and `sbom` work; `sast` and `dast` are not
-> implemented yet and exit with code 3.
+> Status: early development. `context`, `sbom` and `sast` work; `dast` is not implemented
+> yet and exits with code 3.
 
 ## Commands
 
@@ -69,6 +69,8 @@ a CI run, store it as a build artifact:
 | `--output-dir` | `CRA_OUTPUT_DIR` | See above: `cra-reports/` without an upload, a temporary directory with one |
 | `--api-url`, `--api-token` | `CRA_API_URL`, `CRA_API_TOKEN` | Unset — reports stay local |
 | `--insecure-http` | `CRA_INSECURE_HTTP` | Off |
+| `--fail-on kev\|critical\|high` | `CRA_FAIL_ON` | Off. With it the agent waits for the platform's release gate and fails the build when it blocks at that threshold |
+| `--gate-timeout` | `CRA_GATE_TIMEOUT` | 900 seconds |
 
 What to expect:
 
@@ -85,12 +87,39 @@ What to expect:
   (`localhost`, `127.0.0.1`, `host.docker.internal`); anything else needs HTTPS or an
   explicit `--insecure-http`.
 
+### Failing the build on the release gate
+
+The platform scans every uploaded SBOM and computes a release gate: `blocked` while a finding
+without a VEX decision of `not_affected` or `fixed` is known exploited or Critical/High.
+`--fail-on` is off by default, so the agent never breaks a pipeline unless you ask:
+
+| `--fail-on` | Fails on |
+| --- | --- |
+| `kev` | Known exploited vulnerabilities only |
+| `critical` | Known exploited, or Critical |
+| `high` | Any blocking finding |
+
+The agent waits while the scan runs (up to `--gate-timeout`), lists the findings that block,
+and exits with code 1. A decision on the platform clears a finding without a new build.
+
+## `cra-agent sast`
+
+Secrets with gitleaks and code issues with semgrep, on the runner; only a sanitized SARIF
+report of each is uploaded — no code, secret or scanner message leaves the runner. See
+[docs/sast.md](docs/sast.md) for the rules, suppressions and what is sent.
+
+```bash
+docker run --rm -v "$PWD:/workspace" cra-agent:dev sast
+docker run --rm -v "$PWD:/workspace" cra-agent:dev sast --baseline-ref origin/main
+```
+
 ## Development
 
 ```bash
 make install   # .venv with dev dependencies
 make check     # ruff, mypy, pytest
 make image-smoke
+make rules-test # the agent's semgrep rules against tests/semgrep
 make sbom-self # SBOM of the agent's own image (we follow the CRA ourselves)
 ```
 

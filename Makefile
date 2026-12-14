@@ -33,6 +33,15 @@ check: lint test ## Everything CI would run
 image: ## Build the image for the host architecture
 	docker build -t $(IMAGE) .
 
+.PHONY: sast-self
+sast-self: image ## Secrets and code checks of this repository into cra-reports/self/
+	docker run --rm -v "$(CURDIR)":/workspace $(IMAGE) sast --output-dir cra-reports/self
+
+.PHONY: rules-test
+rules-test: image ## Test the agent's semgrep rules against tests/semgrep in the image
+	docker run --rm --entrypoint semgrep -v "$(CURDIR)":/src -w /src $(IMAGE) \
+		scan --test --metrics off --config src/cra_agent/resources/semgrep tests/semgrep
+
 .PHONY: image-smoke
 image-smoke: image ## Check that every bundled tool starts inside the image
 	docker run --rm --entrypoint sh $(IMAGE) -c \

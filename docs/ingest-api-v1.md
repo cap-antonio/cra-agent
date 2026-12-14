@@ -64,11 +64,14 @@ upload.
 The agent keeps the full report locally and uploads a copy reduced by an allowlist
 (`src/cra_agent/sarif.py`):
 
-- **Kept:** tool name and version, rule definitions, rule ID, level, file path, line and
-  column numbers, fingerprints (hashes and commit SHA only), suppressions with their
-  justification.
+- **Kept:** tool name and version; of each rule only its id, name, short and full description
+  (plain text, at most 2000 characters), help URI, default level, and the tags, precision and
+  security-severity properties; rule ID, level, file path relative to the scanned directory, line
+  and column numbers, fingerprints that look like hashes or identifiers (and commit SHA),
+  suppressions that carry a justification.
 - **Removed:** code snippets and context regions, result messages (replaced by the rule's
-  own description, because scanners interpolate matched code and secrets into them), fixes,
+  own description, because scanners interpolate matched code and secrets into them), rule help
+  and examples, fixes,
   code flows, stacks, logical locations (function names), artifact contents, command lines
   and environment, web requests and responses, commit author / e-mail / date / message.
 
@@ -79,8 +82,9 @@ The agent keeps the full report locally and uploads a copy reduced by an allowli
 | `201 Created` | Stored |
 | `200 OK` | The same file (same SHA-256) was already stored for this build or, with `release_version`, in that release; nothing changed |
 | `401` | Missing or invalid token |
+| `403` | The platform's plan does not include this (SARIF reports, or the release gate) |
 | `413` | File larger than 50 MiB |
-| `422` | Not a CycloneDX 1.6 / SARIF 2.1.0 document, or invalid metadata |
+| `422` | Not a CycloneDX 1.6 document or a sanitized SARIF 2.1.0 log, or invalid metadata. The platform checks a SARIF log against the same allowlist and refuses, rather than drops, any other field: a report that did not go through the agent is never kept |
 | `502`, `503`, `504` | Temporary; the agent retries up to 3 times |
 
 Body of `200` and `201`:

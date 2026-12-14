@@ -71,6 +71,20 @@ class IngestError(Exception):
     pass
 
 
+class GateBlocking(BaseModel):
+    vulnerability_id: str
+    component: str
+    exploited: bool
+    severity: str
+
+
+class GateResult(BaseModel):
+    """The platform's verdict on an SBOM (docs/ingest-api-v1.md, "Release gate")."""
+
+    status: Literal["pending", "passed", "blocked"]
+    blocking: list[GateBlocking] = []
+
+
 class IngestClient:
     def __init__(
         self,
@@ -102,6 +116,25 @@ class IngestClient:
                 f"Upload of {path.name} failed: HTTP {response.status_code} {response.text[:500]}"
             )
         return IngestResult.model_validate_json(response.content)
+
+    def gate(self, artifact_id: str) -> GateResult:
+        """Read only: the gate of an SBOM this token uploaded."""
+        try:
+            response = self._client.get(f"/api/v1/ingest/sbom/{artifact_id}/gate")
+        except httpx.TransportError as exc:
+            raise IngestError(f"Platform unreachable: {exc}") from exc
+        if response.status_code in _RETRY_STATUSES:
+            return GateResult(status="pending")
+        if response.status_code != 200:
+            detail = response.text[:500]
+            try:
+                detail = str(response.json().get("detail", detail))
+            except ValueError:
+                pass
+            raise IngestError(
+                f"Reading the release gate failed: HTTP {response.status_code} {detail}"
+            )
+        return GateResult.model_validate_json(response.content)
 
     def _post_with_retry(self, url: str, files: _MultipartFiles) -> httpx.Response:
         for attempt in range(1, _ATTEMPTS + 1):
