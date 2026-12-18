@@ -8,8 +8,24 @@ and can send them to a CRA compliance platform.
 SARIF are uploaded. The exact payload is documented in
 [docs/ingest-api-v1.md](docs/ingest-api-v1.md).
 
-> Status: early development. `context`, `sbom` and `sast` work; `dast` is not implemented
-> yet and exits with code 3.
+> Version 0.1.0. Every release gets security fixes for 5 years ([SECURITY.md](SECURITY.md));
+> changes are in [CHANGELOG.md](CHANGELOG.md).
+
+## Using the GitHub Action
+
+Pin the Action to the commit of a release tag, not to a branch: a commit cannot be moved, so
+what runs in your pipeline is exactly what was released. The image is built from that
+commit's `Dockerfile`, with every scanner pinned to a version.
+
+```yaml
+- uses: cap-antonio/cra-agent@<commit of v0.1.0>  # v0.1.0
+  with:
+    command: sbom
+    api-url: ${{ vars.CRA_API_URL }}
+    api-token: ${{ secrets.CRA_API_TOKEN }}
+```
+
+The commit of each tag is listed on its release page.
 
 ## Commands
 
@@ -47,7 +63,7 @@ Do not commit SBOMs: a committed one drifts from the build it describes. To keep
 a CI run, store it as a build artifact:
 
 ```yaml
-- uses: cap-antonio/cra-agent@master
+- uses: cap-antonio/cra-agent@<commit of v0.1.0>  # v0.1.0
   with:
     command: sbom
     api-url: ${{ vars.CRA_API_URL }}
@@ -113,6 +129,17 @@ docker run --rm -v "$PWD:/workspace" cra-agent:dev sast
 docker run --rm -v "$PWD:/workspace" cra-agent:dev sast --baseline-ref origin/main
 ```
 
+## `cra-agent dast`
+
+A non-destructive nuclei scan of a staging URL: misconfiguration, exposed files, TLS and
+security headers, with pinned templates and nothing that logs in, writes or loads the target.
+Only the template, severity and the path that matched are uploaded. Scan only what you are
+allowed to test. See [docs/dast.md](docs/dast.md).
+
+```bash
+docker run --rm cra-agent:dev dast --target https://staging.example.com/
+```
+
 ## Development
 
 ```bash
@@ -125,8 +152,9 @@ make sbom-self # SBOM of the agent's own image (we follow the CRA ourselves)
 
 ## Security
 
-How this project itself meets the CRA is tracked in
-[docs/cra-conformity.md](docs/cra-conformity.md).
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). How this project
+itself meets the CRA is tracked in [docs/cra-conformity.md](docs/cra-conformity.md), its risk
+assessment in [docs/risk-assessment.md](docs/risk-assessment.md).
 
 ## License
 

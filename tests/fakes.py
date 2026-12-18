@@ -134,3 +134,69 @@ class FakeScanners:
 
     def call(self, tool: str) -> list[str]:
         return next(c for c in self.calls if c[0] == tool and c[1] not in ("version", "--version"))
+
+
+STAGING = "https://staging.acme.test:8443"
+ENV_SECRET = "DB_PASSWORD=supersecret123"
+
+
+def nuclei_line(
+    template: str, path: str, severity: str, matcher: str | None = None
+) -> dict[str, Any]:
+    """One match as nuclei 3.11.1 writes it with -jsonl (taken from a real run): host, address,
+    query, curl command and extracted values all included."""
+    line: dict[str, Any] = {
+        "template-id": template,
+        "template-path": f"/opt/nuclei-templates/http/{template}.yaml",
+        "info": {
+            "name": f"{template} found",
+            "tags": ["config", "exposure"],
+            "description": f"Found on {STAGING}",
+            "severity": severity,
+        },
+        "type": "http",
+        "host": "staging.acme.test",
+        "port": "8443",
+        "scheme": "https",
+        "url": f"{STAGING}/?token=abc",
+        "matched-at": f"{STAGING}/{path}?token=abc",
+        "ip": "10.1.2.3",
+        "extracted-results": [ENV_SECRET],
+        "curl-command": f"curl '{STAGING}/{path}?token=abc'",
+        "matcher-status": True,
+    }
+    if matcher:
+        line["matcher-name"] = matcher
+    return line
+
+
+class FakeNuclei:
+    """Stands in for nuclei: records argv and writes its JSON lines."""
+
+    def __init__(self, lines: list[dict[str, Any]] | None = None, exit_code: int = 0) -> None:
+        self.lines = (
+            lines
+            if lines is not None
+            else [
+                nuclei_line("laravel-env", "/.env", "high"),
+                nuclei_line("http-missing-security-headers", "", "info", "content-security-policy"),
+                nuclei_line("http-missing-security-headers", "", "info", "x-frame-options"),
+            ]
+        )
+        self.exit_code = exit_code
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
+        self.calls.append(argv)
+        if argv == ["nuclei", "-version"]:
+            return subprocess.CompletedProcess(argv, 0, "", "Nuclei Engine Version: v3.11.1\n")
+        if argv[0] == "nuclei":
+            if self.exit_code == 0 and self.lines:
+                output = argv[argv.index("-output") + 1]
+                Path(output).write_text("\n".join(json.dumps(line) for line in self.lines) + "\n")
+            return subprocess.CompletedProcess(argv, self.exit_code, "", "boom")
+        raise AssertionError(f"unexpected tool call: {argv}")
+
+    @property
+    def scan_argv(self) -> list[str]:
+        return next(c for c in self.calls if c != ["nuclei", "-version"])

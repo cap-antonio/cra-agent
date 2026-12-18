@@ -1,0 +1,43 @@
+# A tag vX.Y.Z: run the checks, build the image, make its SBOM and publish a GitHub release
+# with the SBOM and the commit to pin (docs/cra-conformity.md, Part I 2(a), Part II 1).
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.18"
+      - name: The tag matches the package version
+        run: |
+          make install
+          version="$(.venv/bin/python -c 'import cra_agent; print(cra_agent.__version__)')"
+          test "v${version}" = "${GITHUB_REF_NAME}"
+      - run: make check
+      - run: make image-smoke
+      - run: make sbom-self
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Pin the Action by this commit: \`cap-antonio/cra-agent@${GITHUB_SHA} # ${GITHUB_REF_NAME}\`"
+            echo
+            awk -v v="## ${GITHUB_REF_NAME#v} " 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md
+          } > release-notes.md
+          cp cra-reports/self/bom.json "cra-agent-${GITHUB_REF_NAME}.cdx.json"
+          gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md "cra-agent-${GITHUB_REF_NAME}.cdx.json"

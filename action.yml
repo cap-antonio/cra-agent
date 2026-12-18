@@ -47,6 +47,14 @@ inputs:
     description: "sast: report only what changed since this ref, such as origin/main"
     required: false
     default: ""
+  dast-target:
+    description: "dast: the staging URL to scan; scan only what you are allowed to test"
+    required: false
+    default: ""
+  dast-rate-limit:
+    description: "dast: requests per second at most"
+    required: false
+    default: "50"
   output-dir:
     description: >-
       Keep reports in this directory, e.g. to store them as a build artifact. Empty: kept only
@@ -71,3 +79,5 @@ runs:
     CRA_GATE_TIMEOUT: ${{ inputs.gate-timeout }}
     CRA_SEMGREP_CONFIG: ${{ inputs.semgrep-config }}
     CRA_BASELINE_REF: ${{ inputs.baseline-ref }}
+    CRA_DAST_TARGET: ${{ inputs.dast-target }}
+    CRA_DAST_RATE_LIMIT: ${{ inputs.dast-rate-limit }}

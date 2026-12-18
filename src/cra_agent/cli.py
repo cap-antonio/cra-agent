@@ -9,6 +9,8 @@ import typer
 
 from cra_agent import __version__
 from cra_agent.ci import BuildContext, detect_build_context
+from cra_agent.dast import DEFAULT_RATE_LIMIT, DastError, DastReport
+from cra_agent.dast import scan as scan_deployment
 from cra_agent.output import ReportDir, report_dir
 from cra_agent.sast import (
     DEFAULT_EXCLUDES as SAST_EXCLUDES,
@@ -392,7 +394,7 @@ def _upload_reports(
     upload_url: str,
     api_token: str,
     context: BuildContext,
-    reports: list[SastReport],
+    reports: list[SastReport] | list[DastReport],
     release_version: str | None,
 ) -> None:
     client = _ingest_client_factory(upload_url, api_token)
@@ -415,6 +417,61 @@ def _upload_reports(
 
 
 @app.command()
-def dast() -> None:
+def dast(
+    target: Annotated[
+        str,
+        typer.Option(
+            envvar="CRA_DAST_TARGET",
+            help="The staging URL to scan. Scan only what you are allowed to test.",
+        ),
+    ],
+    rate_limit: Annotated[
+        int,
+        typer.Option(
+            envvar="CRA_DAST_RATE_LIMIT", min=1, max=500, help="Requests per second at most."
+        ),
+    ] = DEFAULT_RATE_LIMIT,
+    suppressions: Annotated[
+        Path | None,
+        typer.Option(
+            envvar="CRA_SUPPRESSIONS",
+            help="Suppressions with a justification (default: .cra-agent/suppressions.yml).",
+            show_default=False,
+        ),
+    ] = None,
+    release_version: ReleaseVersionOption = None,
+    output_dir: OutputDirOption = None,
+    api_url: ApiUrlOption = None,
+    api_token: ApiTokenOption = None,
+    insecure_http: InsecureHttpOption = False,
+) -> None:
     """Non-destructive scan of a staging URL (nuclei); upload sanitized SARIF."""
-    _not_implemented("dast")
+    upload_url = _upload_target(api_url, api_token, insecure_http)
+    context = detect_build_context(os.environ)
+    try:
+        accepted = load_suppressions(suppressions or Path(SUPPRESSIONS_PATH))
+    except SuppressionError as exc:
+        raise _fail(str(exc)) from exc
+    with report_dir(output_dir, uploading=upload_url is not None) as reports:
+        try:
+            found = scan_deployment(
+                target,
+                reports.path,
+                runner=_tool_runner,
+                suppressions=accepted,
+                rate_limit=rate_limit,
+            )
+        except (ToolError, DastError) as exc:
+            raise _fail(str(exc)) from exc
+        where = found.path if reports.kept else "temporary file"
+        typer.echo(
+            f"{found.tool.name} {found.tool.version} (dast): {found.results} results, "
+            f"{found.suppressed} suppressed with a reason — {where}"
+        )
+        if not reports.kept:  # the matches hold the target's address; never uploaded
+            found.raw_path.unlink(missing_ok=True)
+        if upload_url is None:
+            typer.echo("Upload skipped: CRA_API_URL is not set.")
+        else:
+            _upload_reports(upload_url, api_token or "", context, [found], release_version)
+        typer.echo(_kept_note(reports))

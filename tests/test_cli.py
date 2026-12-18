@@ -5,7 +5,7 @@ import pytest
 from typer.testing import CliRunner
 
 from cra_agent import __version__, cli
-from cra_agent.cli import FAILURE_EXIT_CODE, NOT_IMPLEMENTED_EXIT_CODE, app
+from cra_agent.cli import FAILURE_EXIT_CODE, app
 from cra_agent.upload import IngestError, IngestMetadata, IngestResult
 from tests.fakes import FakeSyft
 
@@ -81,13 +81,6 @@ def test_context_prints_detected_metadata() -> None:
 
     assert result.exit_code == 0
     assert json.loads(result.output)["ci_provider"] == "gitlab"
-
-
-@pytest.mark.parametrize("command", ["dast"])
-def test_unimplemented_commands_fail_loudly(command: str) -> None:
-    result = runner.invoke(app, [command])
-
-    assert result.exit_code == NOT_IMPLEMENTED_EXIT_CODE
 
 
 def test_sbom_without_platform_writes_local_report_only(syft: FakeSyft, tmp_path: Path) -> None:

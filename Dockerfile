@@ -6,6 +6,19 @@ FROM anchore/syft:v1.57.2 AS syft
 FROM ghcr.io/gitleaks/gitleaks:v8.30.1 AS gitleaks
 FROM projectdiscovery/nuclei:v3.11.1 AS nuclei
 
+# nuclei-templates (MIT) at a pinned tag, checked against its commit: only http and ssl, the
+# protocols `cra-agent dast` runs (docs/dast.md). Nothing is downloaded at scan time.
+FROM python:3.13.18-slim AS templates
+ARG NUCLEI_TEMPLATES_TAG=v10.5.4
+ARG NUCLEI_TEMPLATES_COMMIT=e7a2f7f0267cc447568b0463bf398a85685e6793
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends git ca-certificates \
+    && git clone --quiet --depth 1 --branch "$NUCLEI_TEMPLATES_TAG" \
+        https://github.com/projectdiscovery/nuclei-templates.git /src \
+    && test "$(git -C /src rev-parse HEAD)" = "$NUCLEI_TEMPLATES_COMMIT" \
+    && mkdir /opt/nuclei-templates \
+    && cp -r /src/http /src/ssl /src/LICENSE.md /opt/nuclei-templates/
+
 FROM python:3.13.18-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 # semgrep gets its own venv so its dependency pins never constrain the agent's.
@@ -23,6 +36,7 @@ RUN apt-get update \
 COPY --from=syft /syft /usr/local/bin/syft
 COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks
 COPY --from=nuclei /usr/local/bin/nuclei /usr/local/bin/nuclei
+COPY --from=templates /opt/nuclei-templates /opt/nuclei-templates
 COPY --from=builder /opt/semgrep /opt/semgrep
 COPY --from=builder /opt/agent /opt/agent
 RUN ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep \
@@ -33,7 +47,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SEMGREP_SEND_METRICS=off \
     SEMGREP_ENABLE_VERSION_CHECK=0 \
-    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
+    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true \
+    CRA_NUCLEI_TEMPLATES=/opt/nuclei-templates
 # Runs as root on purpose: GitHub container actions require the default user to access
 # GITHUB_WORKSPACE. See docs/cra-conformity.md ("Known deviations").
 WORKDIR /workspace
