@@ -48,7 +48,7 @@ product on the platform; it identifies the tenant and the product.
 
 | Field | Meaning |
 | --- | --- |
-| `release_version` | The tag name for tag builds, the `--release-version` override if given, otherwise `null` (a non-release build) |
+| `release_version` | The tag name for tag builds, the `--release-version` override if given, otherwise `null` (a non-release build). The platform trims surrounding white space (`" 1.0"` is the release `1.0`); a version of white space only is refused with `422` |
 | `ref`, `ref_type` | Branch or tag name; `branch`, `tag` or `null` |
 | `ci_provider` | `github`, `gitlab`, `azure`, `bitbucket`, `jenkins` or `local` |
 | `pipeline_url` | Link to the CI run, when the provider exposes one |

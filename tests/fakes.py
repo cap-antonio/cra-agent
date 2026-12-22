@@ -59,7 +59,12 @@ CODE = 'subprocess.run(f"ls {user}", shell=True)'
 
 def scanner_sarif(tool: str, root: str) -> dict[str, Any]:
     """What a scanner writes before sanitizing: code, secrets and absolute paths included."""
-    rule = "github-pat" if tool == "gitleaks" else "cra.python.subprocess-shell"
+    # semgrep names a local rule by the path of its file and then its id.
+    rule = (
+        "github-pat"
+        if tool == "gitleaks"
+        else "opt.agent.lib.cra_agent.resources.semgrep.cra.python.subprocess-shell"
+    )
     path = "settings.py" if tool == "gitleaks" else "app/run.py"
     return {
         "version": "2.1.0",

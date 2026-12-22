@@ -3,6 +3,12 @@
 All notable changes. Versions follow [Semantic Versioning](https://semver.org); each release
 gets security fixes for 5 years from its release date ([SECURITY.md](SECURITY.md)).
 
+## Unreleased
+
+- `cra-agent sast`: a suppression by rule (`rule: cra.python.*`) works. semgrep prefixed the ids
+  with the path of the installed rules, so it matched nothing; reports now carry the ids as the
+  rule files write them, for your own `--semgrep-config` rules too.
+
 ## 0.1.0 — 2026-12-17
 
 Security fixes until 2031-12-17.

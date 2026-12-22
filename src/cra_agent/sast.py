@@ -13,6 +13,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Literal
 
+import yaml
+
 from cra_agent.sarif import sanitize_sarif
 from cra_agent.suppressions import Suppression, apply
 from cra_agent.tools import ToolError, ToolRunner, last_lines
@@ -64,6 +66,44 @@ def _relative(uri: str, root: Path) -> str:
         return Path(path).name
 
 
+def _rule_ids(configs: list[Path]) -> set[str]:
+    """The ids as the rule files write them. A file that does not parse is semgrep's to refuse."""
+    ids: set[str] = set()
+    for config in configs:
+        files = [config] if config.is_file() else [*config.rglob("*.yml"), *config.rglob("*.yaml")]
+        for file in files:
+            try:
+                document = yaml.safe_load(file.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, yaml.YAMLError):
+                continue
+            rules = document.get("rules") if isinstance(document, dict) else None
+            for rule in rules if isinstance(rules, list) else []:
+                if isinstance(rule, dict) and isinstance(rule.get("id"), str):
+                    ids.add(rule["id"])
+    return ids
+
+
+def _restore_rule_ids(log: dict[str, Any], ids: set[str]) -> None:
+    """semgrep puts the path of the rule file before a local rule's id (`opt.agent.….cra.go.x`).
+    Suppressions and the report use the id its author wrote, which is the same on every runner."""
+
+    def written(rule_id: object) -> object:
+        if not isinstance(rule_id, str) or rule_id in ids:
+            return rule_id
+        parts = rule_id.split(".")
+        tails = (".".join(parts[i:]) for i in range(1, len(parts)))
+        return next((tail for tail in tails if tail in ids), rule_id)
+
+    for run in log.get("runs", []):
+        for rule in run.get("tool", {}).get("driver", {}).get("rules", []):
+            for key in ("id", "name"):
+                if key in rule:
+                    rule[key] = written(rule[key])
+        for result in run.get("results", []):
+            if "ruleId" in result:
+                result["ruleId"] = written(result["ruleId"])
+
+
 def _relativize(log: dict[str, Any], target: Path) -> None:
     root = target.resolve()
     for run in log.get("runs", []):
@@ -81,12 +121,14 @@ def _finish(
     raw: Path,
     target: Path,
     suppressions: list[Suppression],
+    rule_ids: set[str] | None = None,
 ) -> SastReport:
     try:
         log: dict[str, Any] = json.loads(raw.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise SastError(f"{tool.name} did not write a SARIF report") from exc
     _relativize(log, target)
+    _restore_rule_ids(log, rule_ids or set())
     suppressed = apply(log, suppressions)
     sanitized = sanitize_sarif(log)
     path = raw.with_name(raw.name.replace(".raw.sarif", ".sarif"))
@@ -175,7 +217,8 @@ def scan_code(
         raise SastError(
             f"semgrep failed (exit {completed.returncode}):\n{last_lines(completed.stderr)}"
         )
-    return _finish("sast", tool, raw, target, suppressions)
+    rule_ids = _rule_ids([rules_dir(), *map(Path, configs)])
+    return _finish("sast", tool, raw, target, suppressions, rule_ids)
 
 
 def resolve_commit(runner: ToolRunner, target: Path, ref: str) -> str:
