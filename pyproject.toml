@@ -10,7 +10,7 @@ dependencies = [
     "typer==0.29.3",
     "httpx==0.29.0",
     "pydantic==2.14.4",
-    "jsonschema-rs==0.63.2",
+    "jsonschema-rs==0.67.0",
     "pyyaml==6.0.4",
 ]
 
