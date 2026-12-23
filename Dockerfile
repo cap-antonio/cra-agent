@@ -8,7 +8,7 @@ FROM projectdiscovery/nuclei:v3.11.1 AS nuclei
 
 # nuclei-templates (MIT) at a pinned tag, checked against its commit: only http and ssl, the
 # protocols `cra-agent dast` runs (docs/dast.md). Nothing is downloaded at scan time.
-FROM python:3.13.18-slim AS templates
+FROM python:3.15.2-slim AS templates
 ARG NUCLEI_TEMPLATES_TAG=v10.5.4
 ARG NUCLEI_TEMPLATES_COMMIT=e7a2f7f0267cc447568b0463bf398a85685e6793
 RUN apt-get update \
@@ -19,7 +19,7 @@ RUN apt-get update \
     && mkdir /opt/nuclei-templates \
     && cp -r /src/http /src/ssl /src/LICENSE.md /opt/nuclei-templates/
 
-FROM python:3.13.18-slim AS builder
+FROM python:3.15.2-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 # semgrep gets its own venv so its dependency pins never constrain the agent's.
 RUN python -m venv /opt/semgrep && /opt/semgrep/bin/pip install semgrep==1.187.0
@@ -30,7 +30,7 @@ COPY src ./src
 RUN /opt/agent/bin/pip install .
 
 # Security fixes of the distribution that came out after the base image was built.
-FROM python:3.13.18-slim AS runtime
+FROM python:3.15.2-slim AS runtime
 RUN apt-get update \
     && apt-get upgrade --yes --no-install-recommends \
     && apt-get install --yes --no-install-recommends git \
