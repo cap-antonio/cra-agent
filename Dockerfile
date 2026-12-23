@@ -2,7 +2,7 @@
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 .
 
 # Pinned scanner binaries (each image is published for amd64 and arm64).
-FROM anchore/syft:v1.57.2 AS syft
+FROM anchore/syft:v1.58.0 AS syft
 FROM ghcr.io/gitleaks/gitleaks:v8.30.1 AS gitleaks
 FROM projectdiscovery/nuclei:v3.11.1 AS nuclei
 
