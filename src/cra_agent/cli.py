@@ -289,7 +289,7 @@ def _check_gate(
         client.close()
     failing = _fails(gate, fail_on)
     if not failing:
-        typer.echo(f"Release gate: {gate.status}; nothing blocks at --fail-on {fail_on.value}.")
+        typer.echo(f"Release gate: nothing in this SBOM blocks at --fail-on {fail_on.value}.")
         return
     for line in failing:
         typer.echo(f"  blocks: {line}", err=True)

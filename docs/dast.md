@@ -24,6 +24,8 @@ it at production unless you accept the load, nor at anyone else's service.
   followed, no update checks. At most `--rate-limit` requests per second (default 50),
   10 in parallel, 10 seconds timeout, one retry.
 
+A target that does not answer fails the command: nothing was tested, so nothing is uploaded.
+
 ## What leaves the runner
 
 nuclei's own SARIF loses the path of a match and puts the host into rule descriptions, so the

@@ -89,6 +89,7 @@ def test_a_suppression_needs_a_justification_and_stays_in_the_report(
     assert _sast([]).exit_code == 0
     log = json.loads((tmp_path / "cra-reports" / "semgrep.sarif").read_text())
     assert log["runs"][0]["results"][0]["ruleId"] == "cra.python.subprocess-shell"
+    assert log["runs"][0]["results"][0]["message"] == {"text": "What semgrep found"}
     assert log["runs"][0]["results"][0]["suppressions"] == [
         {"kind": "external", "status": "accepted", "justification": "Arguments are constants."}
     ]

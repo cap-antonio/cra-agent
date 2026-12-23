@@ -67,8 +67,8 @@ def test_github_pull_request_uses_head_branch() -> None:
             {
                 "TF_BUILD": "True",
                 "BUILD_SOURCEVERSION": "c" * 40,
-                "BUILD_SOURCEBRANCH": "refs/heads/main",
-                "BUILD_SOURCEBRANCHNAME": "main",
+                "BUILD_SOURCEBRANCH": "refs/heads/feature/tools",
+                "BUILD_SOURCEBRANCHNAME": "tools",
                 "SYSTEM_COLLECTIONURI": "https://dev.azure.com/acme/",
                 "SYSTEM_TEAMPROJECT": "fw",
                 "BUILD_BUILDID": "9",
@@ -76,7 +76,7 @@ def test_github_pull_request_uses_head_branch() -> None:
             (
                 "azure",
                 "c" * 40,
-                "main",
+                "feature/tools",
                 "branch",
                 "https://dev.azure.com/acme/fw/_build/results?buildId=9",
             ),

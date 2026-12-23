@@ -72,7 +72,7 @@ def test_it_waits_while_pending_then_passes(setup: list[float]) -> None:
     GateClient.gates = [GateResult(status="pending"), GateResult(status="passed")]
     result = _sbom("--fail-on", "high")
     assert result.exit_code == 0, result.output
-    assert setup == [cli.GATE_POLL_SECONDS] and "nothing blocks" in result.output
+    assert setup == [cli.GATE_POLL_SECONDS] and "nothing in this SBOM blocks" in result.output
 
 
 @pytest.mark.parametrize(

@@ -76,7 +76,13 @@ def scanner_sarif(tool: str, root: str) -> dict[str, Any]:
                         "rules": [
                             {
                                 "id": rule,
-                                "shortDescription": {"text": f"{rule} found"},
+                                # semgrep names only the rule in the short text.
+                                "shortDescription": {
+                                    "text": f"Semgrep Finding: {rule}"
+                                    if tool == "semgrep"
+                                    else f"{rule} found"
+                                },
+                                "fullDescription": {"text": f"What {tool} found"},
                                 "help": {"text": f"Example: {CODE}"},
                             }
                         ],

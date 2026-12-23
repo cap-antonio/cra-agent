@@ -98,9 +98,11 @@ def _gitlab(env: Mapping[str, str]) -> BuildContext:
 
 
 def _azure(env: Mapping[str, str]) -> BuildContext:
-    source_ref = env.get("BUILD_SOURCEBRANCH", "")
+    # On pull requests BUILD_SOURCEBRANCH is refs/pull/<n>/merge. BUILD_SOURCEBRANCHNAME is only
+    # the last segment of a name: "tools" for the branch feature/tools.
+    source_ref = env.get("SYSTEM_PULLREQUEST_SOURCEBRANCH") or env.get("BUILD_SOURCEBRANCH", "")
     tag = source_ref.removeprefix("refs/tags/") if source_ref.startswith("refs/tags/") else None
-    branch = env.get("BUILD_SOURCEBRANCHNAME") if not tag else None
+    branch = source_ref.removeprefix("refs/heads/") or env.get("BUILD_SOURCEBRANCHNAME")
     ref, ref_type = _branch_or_tag(tag, branch)
     run_url = None
     if (

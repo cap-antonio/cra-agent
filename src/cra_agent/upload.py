@@ -1,6 +1,7 @@
 """Client for the platform's ingest API v1 (docs/ingest-api-v1.md)."""
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -110,7 +111,9 @@ class IngestClient:
             "metadata": (None, metadata.model_dump_json(), "application/json"),
             "file": (path.name, content, "application/json"),
         }
-        response = self._post_with_retry(f"/api/v1/ingest/{kind}", files)
+        response = self._with_retry(
+            lambda: self._client.post(f"/api/v1/ingest/{kind}", files=files)
+        )
         if response.status_code not in (200, 201):
             raise IngestError(
                 f"Upload of {path.name} failed: HTTP {response.status_code} {response.text[:500]}"
@@ -119,10 +122,9 @@ class IngestClient:
 
     def gate(self, artifact_id: str) -> GateResult:
         """Read only: the gate of an SBOM this token uploaded."""
-        try:
-            response = self._client.get(f"/api/v1/ingest/sbom/{artifact_id}/gate")
-        except httpx.TransportError as exc:
-            raise IngestError(f"Platform unreachable: {exc}") from exc
+        response = self._with_retry(
+            lambda: self._client.get(f"/api/v1/ingest/sbom/{artifact_id}/gate")
+        )
         if response.status_code in _RETRY_STATUSES:
             return GateResult(status="pending")
         if response.status_code != 200:
@@ -136,10 +138,10 @@ class IngestClient:
             )
         return GateResult.model_validate_json(response.content)
 
-    def _post_with_retry(self, url: str, files: _MultipartFiles) -> httpx.Response:
+    def _with_retry(self, send: Callable[[], httpx.Response]) -> httpx.Response:
         for attempt in range(1, _ATTEMPTS + 1):
             try:
-                response = self._client.post(url, files=files)
+                response = send()
             except httpx.TransportError as exc:
                 if attempt == _ATTEMPTS:
                     raise IngestError(f"Platform unreachable: {exc}") from exc

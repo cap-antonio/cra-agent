@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+import httpx
+
 from cra_agent.sarif import sanitize_sarif
 from cra_agent.suppressions import Suppression, apply
 from cra_agent.tools import ToolError, ToolRunner, last_lines
@@ -80,6 +82,20 @@ def check_target(target: str) -> str:
     if parts.username or parts.password:
         raise DastError("--target must not contain credentials")
     return target
+
+
+def check_reachable(target: str) -> None:
+    """nuclei finds nothing on an address that does not answer and calls it a success: the
+    platform would record a test that never took place. Any HTTP answer will do."""
+    try:
+        # The certificate is for the scan to judge, not for this check.
+        with (
+            httpx.Client(verify=False, timeout=15) as client,  # noqa: S501
+            client.stream("GET", target),
+        ):
+            pass
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        raise DastError(f"{target} does not answer, so nothing was scanned: {exc}") from exc
 
 
 def _version(runner: ToolRunner) -> str:
@@ -183,6 +199,7 @@ def scan(
     """nuclei with the pinned templates, no out-of-band servers, no redirects off the target and
     no update checks. Only the target URL is contacted."""
     check_target(target)
+    check_reachable(target)
     tool = ToolInfo(name="nuclei", version=_version(runner))
     raw = reports / "nuclei.raw.jsonl"
     argv = [

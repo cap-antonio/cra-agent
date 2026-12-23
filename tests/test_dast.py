@@ -4,13 +4,22 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from cra_agent import cli
+from cra_agent import cli, dast
 from cra_agent.cli import FAILURE_EXIT_CODE, app
 from tests.fakes import ENV_SECRET, STAGING, FakeNuclei, nuclei_line
 from tests.test_cli import BASE_ENV, FakeIngestClient
 
 runner = CliRunner()
 ENV = {**BASE_ENV, "CRA_DAST_TARGET": None, "CRA_DAST_RATE_LIMIT": None}
+
+
+@pytest.fixture(autouse=True)
+def answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The staging of the tests does not exist."""
+    monkeypatch.setattr(dast, "check_reachable", lambda target: None)
+
+
+check_reachable = dast.check_reachable
 
 
 @pytest.fixture
@@ -126,6 +135,12 @@ def test_a_failing_scanner_fails_the_command(
     result = _dast([])
 
     assert result.exit_code == FAILURE_EXIT_CODE and "nuclei failed (exit 2)" in result.output
+
+    # nuclei itself calls a target that does not answer a success with no findings.
+    monkeypatch.setattr(dast, "check_reachable", check_reachable)
+    monkeypatch.setattr(cli, "_tool_runner", FakeNuclei())
+    result = runner.invoke(app, ["dast", "--target", "http://127.0.0.1:9/"], env=ENV)
+    assert result.exit_code == FAILURE_EXIT_CODE and "does not answer" in result.output
 
 
 def test_matches_of_one_template_on_one_path_share_a_fingerprint() -> None:

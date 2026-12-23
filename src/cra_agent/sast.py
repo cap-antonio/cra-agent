@@ -83,7 +83,7 @@ def _rule_ids(configs: list[Path]) -> set[str]:
     return ids
 
 
-def _restore_rule_ids(log: dict[str, Any], ids: set[str]) -> None:
+def _restore_rule_texts(log: dict[str, Any], ids: set[str]) -> None:
     """semgrep puts the path of the rule file before a local rule's id (`opt.agent.….cra.go.x`).
     Suppressions and the report use the id its author wrote, which is the same on every runner."""
 
@@ -99,6 +99,11 @@ def _restore_rule_ids(log: dict[str, Any], ids: set[str]) -> None:
             for key in ("id", "name"):
                 if key in rule:
                     rule[key] = written(rule[key])
+            # semgrep's short text is only "Semgrep Finding: <path of the rule file>"; the message
+            # its author wrote is the full one.
+            short = rule.get("shortDescription", {}).get("text")
+            if isinstance(short, str) and short.startswith("Semgrep Finding: "):
+                rule["shortDescription"] = rule.get("fullDescription", {"text": rule.get("id")})
         for result in run.get("results", []):
             if "ruleId" in result:
                 result["ruleId"] = written(result["ruleId"])
@@ -128,7 +133,7 @@ def _finish(
     except (OSError, json.JSONDecodeError) as exc:
         raise SastError(f"{tool.name} did not write a SARIF report") from exc
     _relativize(log, target)
-    _restore_rule_ids(log, rule_ids or set())
+    _restore_rule_texts(log, rule_ids or set())
     suppressed = apply(log, suppressions)
     sanitized = sanitize_sarif(log)
     path = raw.with_name(raw.name.replace(".raw.sarif", ".sarif"))

@@ -8,6 +8,14 @@ gets security fixes for 5 years from its release date ([SECURITY.md](SECURITY.md
 - `cra-agent sast`: a suppression by rule (`rule: cra.python.*`) works. semgrep prefixed the ids
   with the path of the installed rules, so it matched nothing; reports now carry the ids as the
   rule files write them, for your own `--semgrep-config` rules too.
+- `cra-agent sast`: a semgrep result is titled with the message of its rule ("TLS certificate
+  verification is switched off"), not "Semgrep Finding: opt.agent.lib…".
+- `cra-agent dast` fails when the target does not answer. It uploaded an empty report, which the
+  platform counted as a test.
+- `--fail-on`: a dropped connection while waiting for the gate is retried, as uploads are, instead of
+  failing the build at once.
+- Azure Pipelines: the whole branch name is recorded (`feature/tools`, not `tools`), and for a pull
+  request its source branch.
 
 ## 0.1.0 — 2026-12-17
 

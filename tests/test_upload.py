@@ -62,6 +62,19 @@ def test_upload_retries_on_503_then_succeeds(tmp_path: Path) -> None:
 
     assert client.upload("sbom", _bom(tmp_path), _metadata()).sha256 == "0" * 64
 
+    # A connection dropped while waiting for the gate does not fail the build either.
+    dropped = iter([True, False])
+
+    def gate(request: httpx.Request) -> httpx.Response:
+        if next(dropped):
+            raise httpx.ReadError("dropped", request=request)
+        return httpx.Response(200, json={"status": "passed", "blocking": []})
+
+    waiting = IngestClient(
+        "https://p.example", "tok", transport=httpx.MockTransport(gate), retry_delay_seconds=0
+    )
+    assert waiting.gate("art-1").status == "passed"
+
 
 def test_upload_does_not_retry_client_errors(tmp_path: Path) -> None:
     calls = 0
