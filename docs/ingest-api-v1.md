@@ -82,7 +82,7 @@ The agent keeps the full report locally and uploads a copy reduced by an allowli
 | `201 Created` | Stored |
 | `200 OK` | The same file (same SHA-256) was already stored for this build or, with `release_version`, in that release; nothing changed |
 | `401` | Missing or invalid token |
-| `403` | The platform's plan does not include this (SARIF reports, or the release gate) |
+| `403` | The platform's plan does not include this: SARIF reports, the release gate, or an SBOM without `release_version` on a plan that takes releases only. `detail` says what to do |
 | `413` | File larger than 50 MiB |
 | `422` | Not a CycloneDX 1.6 document or a sanitized SARIF 2.1.0 log, or invalid metadata. The platform checks a SARIF log against the same allowlist and refuses, rather than drops, any other field: a report that did not go through the agent is never kept. Also an SBOM with more than 50,000 components, or a file with more than 2 million JSON values |
 | `429` | The company reached its daily ceiling of files or megabytes; the message says when uploads start again. Not retried |
