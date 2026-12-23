@@ -29,8 +29,10 @@ COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN /opt/agent/bin/pip install .
 
+# Security fixes of the distribution that came out after the base image was built.
 FROM python:3.13.18-slim AS runtime
 RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
     && apt-get install --yes --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=syft /syft /usr/local/bin/syft

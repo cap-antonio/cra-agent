@@ -31,7 +31,7 @@ be done before the first public release.
 | Point | Requirement | How | Status |
 | --- | --- | --- | --- |
 | 1 | SBOM | The release workflow attaches the CycloneDX 1.6 SBOM of the image to each GitHub release | done |
-| 2 | Remediate without delay | Dependency and image scans on every release | not started |
+| 2 | Remediate without delay | The image is scanned before every release and installs its distribution's security updates; Dependabot proposes new versions weekly; what is left is listed under Known vulnerabilities | partial — the scan is manual |
 | 3 | Regular security testing | CI runs `make check` on every push and pull request; `make rules-test` and `cra-agent sast` on this repository (`make sast-self`) | partial — `sast-self` and `rules-test` are not in CI yet |
 | 4 | Public disclosure of fixed vulnerabilities | GitHub security advisories with every security release ([SECURITY.md](../SECURITY.md)) | done |
 | 5 | Coordinated vulnerability disclosure policy | [SECURITY.md](../SECURITY.md) | done |
@@ -61,3 +61,14 @@ reason goes away.
   pins, until an image is published to a registry; then it switches to `docker://<image>:<tag>`
   with a signed, pinned image (Annex I, Part I, point 2(f); Part II, point 7). Until then the
   commit pin and the pinned, checked scanners stand in for the signature.
+
+## Known vulnerabilities
+
+Critical or exploited vulnerabilities in the scanners bundled with 0.1.1, checked on 2026-12-23.
+Neither gitleaks nor nuclei has a release with the fixes yet; we ship one as soon as they do.
+
+| Vulnerability | Where | Does it affect cra-agent? |
+| --- | --- | --- |
+| CVE-2026-111497, memory exhaustion in `andybalholm/brotli` (exploited) | gitleaks 8.30.1 | No. gitleaks decompresses only when it looks into archives, and the agent leaves that off (`--max-archive-depth` 0) |
+| CVE-2026-111497, the same library | nuclei 3.11.1 | Only in `dast`, and only if the target itself answers with a crafted brotli stream: that CI job may run out of memory. Nothing leaks and no other job is touched. Scan only your own deployment, and set a memory limit for the job if in doubt |
+| CVE-2026-78663, flow control of the Go HTTP/2 server | gitleaks 8.30.1, nuclei 3.11.1 | No. The agent and its scanners open no ports and serve nothing |

@@ -3,7 +3,9 @@
 All notable changes. Versions follow [Semantic Versioning](https://semver.org); each release
 gets security fixes for 5 years from its release date ([SECURITY.md](SECURITY.md)).
 
-## Unreleased
+## 0.1.1 — 2026-12-23
+
+Security fixes until 2031-12-23.
 
 - `cra-agent sast`: a suppression by rule (`rule: cra.python.*`) works. semgrep prefixed the ids
   with the path of the installed rules, so it matched nothing; reports now carry the ids as the
@@ -14,6 +16,9 @@ gets security fixes for 5 years from its release date ([SECURITY.md](SECURITY.md
   platform counted as a test.
 - `--fail-on`: a dropped connection while waiting for the gate is retried, as uploads are, instead of
   failing the build at once.
+- The image installs the security updates of its Linux distribution when it is built. Known
+  vulnerabilities left in the bundled scanners, and whether they matter here:
+  [docs/cra-conformity.md](docs/cra-conformity.md#known-vulnerabilities).
 - Azure Pipelines: the whole branch name is recorded (`feature/tools`, not `tools`), and for a pull
   request its source branch.
 

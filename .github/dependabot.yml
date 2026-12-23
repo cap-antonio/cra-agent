@@ -1,0 +1,14 @@
+# Weekly proposals for everything pinned: base image and scanners in the Dockerfile, GitHub Actions
+# by commit, Python dependencies. semgrep and the nuclei templates are pinned inside RUN and ARG
+# lines, which Dependabot does not read: they are raised by hand with a release.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+  - package-ecosystem: pip
+    directory: "/"
+    schedule: { interval: weekly, day: monday }

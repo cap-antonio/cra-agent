@@ -32,7 +32,8 @@ never breaks your pipeline. The end of support of each release is listed in
 
 | Version | Released | Security fixes until |
 | --- | --- | --- |
-| 0.1.x | 2026-12-17 | 2031-12-17 |
+| 0.1.1 | 2026-12-23 | 2031-12-23 |
+| 0.1.0 | 2026-12-17 | 2031-12-17 |
 
 ## Scope
 

@@ -8,7 +8,7 @@ and can send them to a CRA compliance platform.
 SARIF are uploaded. The exact payload is documented in
 [docs/ingest-api-v1.md](docs/ingest-api-v1.md).
 
-> Version 0.1.0. Every release gets security fixes for 5 years ([SECURITY.md](SECURITY.md));
+> Version 0.1.1. Every release gets security fixes for 5 years ([SECURITY.md](SECURITY.md));
 > changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Using the GitHub Action
@@ -18,7 +18,7 @@ what runs in your pipeline is exactly what was released. The image is built from
 commit's `Dockerfile`, with every scanner pinned to a version.
 
 ```yaml
-- uses: cap-antonio/cra-agent@<commit of v0.1.0>  # v0.1.0
+- uses: cap-antonio/cra-agent@<commit of v0.1.1>  # v0.1.1
   with:
     command: sbom
     api-url: ${{ vars.CRA_API_URL }}
@@ -63,7 +63,7 @@ Do not commit SBOMs: a committed one drifts from the build it describes. To keep
 a CI run, store it as a build artifact:
 
 ```yaml
-- uses: cap-antonio/cra-agent@<commit of v0.1.0>  # v0.1.0
+- uses: cap-antonio/cra-agent@<commit of v0.1.1>  # v0.1.1
   with:
     command: sbom
     api-url: ${{ vars.CRA_API_URL }}
