@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "types-pyyaml==6.0.12.20261206",
+    "types-pyyaml==6.0.12.20261220",
     "pytest==9.2.0",
     "ruff==0.17.6",
     "mypy==2.4.1",
